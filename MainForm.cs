@@ -8,18 +8,27 @@ namespace WallPaper
     public class MainForm : Form
     {
         private string _selectedFilePath = string.Empty;
+        private string _selectedDirectory = string.Empty;
+        private static readonly string[] ImageExtentions = [".jpg", ".jpeg", ".png", ".bmp", ".gif"];
         private StyleEnum _wallpaperStyle = StyleEnum.Fit;
         private WallpaperTarget _target = WallpaperTarget.Desktop;
-        private readonly PictureBox _pictureBox = new()
-        {
-            Dock = DockStyle.Fill,
-            SizeMode = PictureBoxSizeMode.Zoom,
-        };
         private readonly Label _labelSelectedFilePath = new()
         {
             Text = "Selected File: ",
             AutoSize = true,
             Anchor = AnchorStyles.Left,
+        };
+        private readonly FlowLayoutPanel _gallery = new()
+        {
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            Visible = true,
+        };
+        private readonly PictureBox _selectedPictureBox = new()
+        {
+            Dock = DockStyle.Fill,
+            SizeMode = PictureBoxSizeMode.Zoom,
+            Visible = false,
         };
         public MainForm()
         {
@@ -27,9 +36,34 @@ namespace WallPaper
             ClientSize = new Size(800, 450);
             MinimumSize = new Size(500, 280);
 
-            Controls.Add(_pictureBox);
+            _selectedPictureBox.DoubleClick += (sender, e) => { _selectedPictureBox.Visible = false; _gallery.Visible = true; };
+            Controls.Add(_gallery);
+            Controls.Add(_selectedPictureBox);
             Controls.Add(CreateToolBar());
             Controls.Add(CreateBottomPanel());
+        }
+        private async Task LoadGalleryAsync()
+        {
+            int scale = 150;
+            var files = Directory.EnumerateFiles(_selectedDirectory)
+                .Where(f => ImageExtentions.Contains(Path.GetExtension(f),
+                    StringComparer.OrdinalIgnoreCase));
+            foreach (string file in files)
+            {
+                try
+                {
+                    PictureBox thumbnail = new()
+                    {
+                        Size = new Size(scale, scale),
+                        SizeMode = PictureBoxSizeMode.Zoom,
+                        Cursor = Cursors.Hand,
+                        Image = await Task.Run(() => CreateThumbnail(file, scale)),
+                    };
+                    thumbnail.Click += (sender, e) => SelectImage(file);
+                    _gallery.Controls.Add(thumbnail);
+                }
+                catch { continue; }
+            }
         }
         private FlowLayoutPanel CreateToolBar()
         {
@@ -42,9 +76,9 @@ namespace WallPaper
             };
             Button buttonFilePicker = new()
             {
-                Text = "File Picker",
+                Text = "Select Directory",
             };
-            buttonFilePicker.Click += FindFile;
+            buttonFilePicker.Click += FindDirectory;
             toolBar.Controls.Add(buttonFilePicker);
             toolBar.Controls.Add(_labelSelectedFilePath);
             return toolBar;
@@ -91,18 +125,40 @@ namespace WallPaper
             }
             return bottomPanel;
         }
-        private void FindFile(object? sender, EventArgs e)
+        private async void FindDirectory(object? sender, EventArgs e)
         {
-            using System.Windows.Forms.OpenFileDialog openFileDialog = new()
+            ClearGallery();
+            using FolderBrowserDialog dialog = new();
+            if (dialog.ShowDialog() != DialogResult.OK) return;
+            _selectedDirectory = dialog.SelectedPath;
+            await LoadGalleryAsync();
+        }
+        private static Bitmap CreateThumbnail(string path, int maxSize)
+        {
+            using Image original = Image.FromFile(path);
+            double scale = Math.Min((double)maxSize / original.Width, (double)maxSize / original.Height);
+            return new Bitmap(original,
+                Math.Max(1, (int)(original.Width * scale)),
+                Math.Max(1, (int)(original.Height * scale)
+            ));
+        }
+        private void SelectImage(string file)
+        {
+            Image? oldImage = _selectedPictureBox.Image;
+            _selectedPictureBox.Image = Image.FromFile(file);
+            oldImage?.Dispose();
+
+            _selectedFilePath = file;
+            _gallery.Visible = false;
+            _selectedPictureBox.Visible = true;
+        }
+        private void ClearGallery()
+        {
+            while (_gallery.Controls.Count > 0)
             {
-                Filter = "Image Files|*.jpg;*.jpeg;*.png;*.bmp;*.gif",
-                Title = "Select an Image File"
-            };
-            if (openFileDialog.ShowDialog() == DialogResult.OK)
-            {
-                _selectedFilePath = openFileDialog.FileName;
-                _pictureBox.Image = Image.FromFile(_selectedFilePath);
-                _labelSelectedFilePath.Text = $"Selected File: {Path.GetFileName(_selectedFilePath)}";
+                Control old = _gallery.Controls[0];
+                (old as PictureBox)?.Image?.Dispose();
+                old.Dispose();
             }
         }
         private async void SetWallpaper(object? sender, EventArgs e)
