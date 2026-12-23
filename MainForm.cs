@@ -34,9 +34,14 @@ namespace WallPaper
         {
             Text = "WallPaper Picker";
             ClientSize = new Size(800, 450);
-            MinimumSize = new Size(500, 280);
+            MinimumSize = new Size(700, 350);
 
-            _selectedPictureBox.DoubleClick += (sender, e) => { _selectedPictureBox.Visible = false; _gallery.Visible = true; };
+            _selectedPictureBox.DoubleClick += (sender, e) => {
+                _selectedPictureBox.Visible = false;
+                _gallery.Visible = true;
+                _labelSelectedFilePath.Text = "File name: ";
+                _selectedFilePath = String.Empty;
+            };
             Controls.Add(_gallery);
             Controls.Add(_selectedPictureBox);
             Controls.Add(CreateToolBar());
@@ -127,9 +132,9 @@ namespace WallPaper
         }
         private async void FindDirectory(object? sender, EventArgs e)
         {
-            ClearGallery();
             using FolderBrowserDialog dialog = new();
             if (dialog.ShowDialog() != DialogResult.OK) return;
+            ClearGallery();
             _selectedDirectory = dialog.SelectedPath;
             await LoadGalleryAsync();
         }
@@ -151,6 +156,7 @@ namespace WallPaper
             _selectedFilePath = file;
             _gallery.Visible = false;
             _selectedPictureBox.Visible = true;
+            _labelSelectedFilePath.Text = $"File name: {Path.GetFileName(file)}";
         }
         private void ClearGallery()
         {
@@ -163,6 +169,7 @@ namespace WallPaper
         }
         private async void SetWallpaper(object? sender, EventArgs e)
         {
+            if (_selectedFilePath == string.Empty) return;
             try
             {
                 if (_target is WallpaperTarget.Desktop or WallpaperTarget.Both)
